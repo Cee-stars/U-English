@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>U-English — 英語フレーズ検索</title>
+<meta name="description" content="フレーズを実際に話しているYouTube動画で発音と使い方を確認する、リピーティング練習用の個人向けツール。">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="U-English">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --ink:#111827; --sub:#6b7280; --line:#e5e7eb; --bg:#ffffff;
+  --soft:#f3f4f6; --accent:#2563eb; --accent-soft:#eff6ff;
+  --radius:12px; --tap:46px;
+}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font:16px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;
+  -webkit-text-size-adjust:100%;
+  padding:0 0 env(safe-area-inset-bottom);
+}
+.wrap{max-width:560px;margin:0 auto;padding:0 14px}
+
+/* ---- header ---- */
+header{
+  position:sticky; top:0; z-index:20; background:rgba(255,255,255,.94);
+  backdrop-filter:saturate(180%) blur(10px);
+  border-bottom:1px solid var(--line);
+  padding-top:env(safe-area-inset-top);
+}
+.brand{display:flex;align-items:baseline;gap:8px;padding:10px 0 2px;transition:opacity .15s}
+header.compact .brand{display:none}
+header.compact #searchForm{padding-top:10px}
+.brand b{font-size:17px;letter-spacing:.01em}
+.brand span{font-size:11px;color:var(--sub)}
+#searchForm{display:flex;gap:8px;padding:6px 0 10px}
+#q{
+  flex:1 1 auto; min-width:0; height:var(--tap);
+  border:1px solid var(--line); border-radius:var(--radius);
+  background:var(--soft); color:var(--ink);
+  padding:0 14px; font-size:16px; -webkit-appearance:none; appearance:none;
+}
+#q:focus{outline:2px solid var(--accent-soft);border-color:var(--accent);background:#fff}
+#q::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+#searchForm button{
+  flex:0 0 auto; height:var(--tap); padding:0 18px;
+  border:0; border-radius:var(--radius); background:var(--accent); color:#fff;
+  font-size:15px; font-weight:600; cursor:pointer;
+}
+#searchForm button:active{opacity:.75}
+.chips{display:flex;gap:6px;padding:0 0 10px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{
+  flex:0 0 auto; height:34px; padding:0 14px; border-radius:999px;
+  border:1px solid var(--line); background:#fff; color:var(--sub);
+  font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap;
+}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+
+/* ---- video ---- */
+#ygHost{
+  margin:12px 0 0; min-height:220px;
+  border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; background:#fff;
+}
+#ygHost iframe{width:100%!important;max-width:100%;border:0;display:block}
+#ygHost .ph{
+  display:flex;align-items:center;justify-content:center;min-height:220px;
+  color:var(--sub);font-size:14px;text-align:center;padding:24px 18px;line-height:1.8;
+}
+#status{min-height:22px;margin:10px 0 0;font-size:13px;color:var(--sub);text-align:center}
+#status.err{color:#b91c1c}
+#playHint{
+  display:none; margin:10px 0 0; padding:12px;
+  border:1px solid #fde68a; background:#fffbeb; border-radius:var(--radius);
+  font-size:13px; color:#92400e; text-align:center;
+}
+#playHint.on{display:block}
+#playHint button{
+  margin-top:8px;height:40px;padding:0 20px;border:0;border-radius:10px;
+  background:#92400e;color:#fff;font-size:14px;font-weight:600;cursor:pointer;
+}
+
+/* ---- counter + nav ---- */
+#counter{
+  margin:14px 0 8px; text-align:center;
+  font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:.02em;
+}
+#counter em{font-style:normal;color:var(--sub);font-weight:500}
+.nav{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:8px}
+.nav button{
+  height:54px;border:1px solid var(--line);border-radius:var(--radius);
+  background:#fff;color:var(--ink);font-size:15px;font-weight:600;cursor:pointer;
+}
+.nav #replay{background:var(--accent);border-color:var(--accent);color:#fff}
+.nav button:active{opacity:.7}
+.nav button:disabled{opacity:.4;cursor:default}
+.seek{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px}
+.seek button{
+  height:var(--tap);border:1px solid var(--line);border-radius:var(--radius);
+  background:#fff;color:var(--sub);font-size:14px;font-weight:600;cursor:pointer;
+}
+.seek button:active{opacity:.7}
+
+/* ---- control rows ---- */
+.panel{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.row{display:flex;align-items:center;gap:10px;min-height:var(--tap);flex-wrap:wrap}
+.row>.label{flex:0 0 auto;font-size:14px;font-weight:600;min-width:88px}
+.row>.hint{flex:1 1 100%;font-size:12px;color:var(--sub);margin:-4px 0 6px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{
+  min-width:52px;height:38px;padding:0 12px;border-radius:999px;
+  border:1px solid var(--line);background:#fff;color:var(--sub);
+  font-size:14px;font-weight:600;cursor:pointer;font-variant-numeric:tabular-nums;
+}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.seg button:disabled{opacity:.4;cursor:default}
+.toggle{
+  height:38px;padding:0 16px;border-radius:999px;border:1px solid var(--line);
+  background:#fff;color:var(--sub);font-size:13px;font-weight:700;cursor:pointer;
+}
+.toggle[aria-pressed="true"]{background:#111827;border-color:#111827;color:#fff}
+
+/* ---- actions ---- */
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.actions button,.actions a{
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  height:var(--tap);border:1px solid var(--line);border-radius:var(--radius);
+  background:#fff;color:var(--ink);font-size:14px;font-weight:600;
+  cursor:pointer;text-decoration:none;
+}
+.actions button:disabled,.actions a[aria-disabled="true"]{opacity:.4;pointer-events:none}
+#favBtn[aria-pressed="true"]{background:#fffbeb;border-color:#fbbf24;color:#92400e}
+
+/* ---- lists ---- */
+.tabs{display:flex;gap:6px;margin-top:20px;border-bottom:1px solid var(--line)}
+.tabs button{
+  flex:1 1 0;height:44px;border:0;background:none;color:var(--sub);
+  font-size:14px;font-weight:700;cursor:pointer;border-bottom:2px solid transparent;
+}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+#listView{list-style:none;margin:0;padding:0}
+#listView li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
+#listView .go{
+  flex:1 1 auto;min-width:0;text-align:left;background:none;border:0;
+  padding:14px 4px;font-size:15px;color:var(--ink);cursor:pointer;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#listView .del{
+  flex:0 0 auto;width:40px;height:40px;border:0;background:none;
+  color:var(--sub);font-size:18px;line-height:1;cursor:pointer;border-radius:8px;
+}
+#listView .del:active{background:var(--soft)}
+.empty{padding:22px 4px;color:var(--sub);font-size:13px;text-align:center}
+#clearBtn{
+  display:block;margin:12px auto 0;height:38px;padding:0 16px;
+  border:1px solid var(--line);border-radius:999px;background:#fff;
+  color:var(--sub);font-size:13px;cursor:pointer;
+}
+.examples{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.examples button{
+  border:1px solid var(--line);background:var(--soft);border-radius:999px;
+  padding:8px 13px;font-size:13px;color:var(--ink);cursor:pointer;
+}
+
+/* ---- footer ---- */
+footer{
+  margin:28px 0 0;border-top:1px solid var(--line);
+  padding:16px 0 28px;font-size:12px;color:var(--sub);line-height:1.9;text-align:center;
+}
+footer a{color:var(--sub);text-decoration:underline}
+footer .powered{font-weight:700;color:var(--ink);display:block;margin-bottom:6px}
+footer .powered a{color:var(--ink);text-decoration:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+@media (prefers-color-scheme:dark){
+  /* 仕様どおり白背景を維持（YouGlishの見た目に合わせる） */
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="brand"><b>U-English</b><span>フレーズ検索 &amp; リピート練習</span></div>
+    <form id="searchForm" role="search">
+      <label class="sr" for="q">検索するフレーズ</label>
+      <input id="q" type="search" placeholder="例: I've been getting up"
+             enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <button type="submit">検索</button>
+    </form>
+    <div class="chips" id="accents" role="group" aria-label="アクセント"></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="ygHost" aria-live="polite">
+    <div class="ph" id="placeholder">
+      フレーズを入力して検索すると、<br>それを実際に話している動画が再生されます。
+    </div>
+  </div>
+
+  <div id="status" role="status"></div>
+
+  <div id="playHint">
+    自動再生がブロックされたようです。<br>
+    <button type="button" id="playHintBtn">▶ タップして再生</button>
+  </div>
+
+  <div id="counter"><em>— / —</em></div>
+
+  <div class="nav">
+    <button type="button" id="prev" disabled>◀ 前へ</button>
+    <button type="button" id="replay" disabled>⟳ リプレイ</button>
+    <button type="button" id="next" disabled>次へ ▶</button>
+  </div>
+
+  <div class="seek">
+    <button type="button" id="back2" disabled>◀ 2秒</button>
+    <button type="button" id="playpause" disabled>⏸ 一時停止</button>
+    <button type="button" id="fwd2" disabled>2秒 ▶</button>
+  </div>
+
+  <section class="panel">
+    <div class="row">
+      <span class="label">再生速度</span>
+      <div class="seg" id="speeds"></div>
+    </div>
+    <div class="row">
+      <span class="label">自動リピート</span>
+      <button type="button" class="toggle" id="repToggle" aria-pressed="false">OFF</button>
+      <div class="seg" id="reps"></div>
+    </div>
+    <p class="row hint" style="min-height:0">
+      ONにすると、同じクリップを指定回数くり返してから自動で次の動画へ進みます。
+    </p>
+  </section>
+
+  <div class="actions">
+    <button type="button" id="favBtn" aria-pressed="false" disabled>☆ お気に入り</button>
+    <button type="button" id="copyBtn" disabled>字幕をコピー</button>
+    <a id="ytBtn" href="#" target="_blank" rel="noopener noreferrer" aria-disabled="true">YouTubeで開く</a>
+    <button type="button" id="restartBtn" disabled>1件目に戻る</button>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button type="button" id="tabHist" role="tab" aria-selected="true">履歴</button>
+    <button type="button" id="tabFav" role="tab" aria-selected="false">お気に入り</button>
+  </div>
+  <ul id="listView"></ul>
+  <button type="button" id="clearBtn" hidden>すべて削除</button>
+
+  <div id="exampleBox">
+    <div class="row hint" style="min-height:0;margin-top:18px">試してみる</div>
+    <div class="examples" id="examples"></div>
+  </div>
+</main>
+
+<footer class="wrap">
+  <span class="powered">Powered by <a href="https://youglish.com" target="_blank" rel="noopener noreferrer">YouGlish.com</a></span>
+  動画・字幕は YouGlish および YouTube のものです。<br>
+  <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube 利用規約</a> ・
+  <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google プライバシーポリシー</a><br>
+  個人・非商用の学習目的で利用しています。履歴とお気に入りは端末内（localStorage）にのみ保存されます。
+</footer>
+
+<script>
+(function(){
+"use strict";
+
+/* =========================================================
+   定数
+   ========================================================= */
+var LANG = "english";
+var COMPONENT_CAPTION = 8;            /* YouGlish純正の字幕パネル */
+var ACCENTS = [
+  { key:"",    label:"すべて" },
+  { key:"us",  label:"US" },
+  { key:"uk",  label:"UK" },
+  { key:"aus", label:"AUS" }
+];
+var SPEEDS   = [0.75, 1, 1.25];
+var REPEATS  = [1, 2, 3, 4, 5];
+var EXAMPLES = [
+  "I've been getting up",
+  "getting up pretty early",
+  "It's up to you",
+  "I was about to say",
+  "That makes sense"
+];
+var K_HIST = "ue.hist", K_FAVS = "ue.favs", K_SET = "ue.set";
+var HIST_MAX = 30;
+
+/* YG.PlayerState */
+var ST_PLAYING = 1, ST_PAUSED = 2, ST_ENDED = 0;
+
+/* =========================================================
+   状態
+   ========================================================= */
+var widget = null, apiReady = false, pendingQuery = null;
+var settings = { accent:"", speed:1, repeatOn:false, repeatN:3, tab:"hist" };
+var cur = { query:"", total:0, track:0, offset:null, video:"", caption:"" };
+var plays = 0, actionLockUntil = 0, playerState = -1;
+var speedTimer = null, hintTimer = null;
+
+/* =========================================================
+   小物
+   ========================================================= */
+function $(id){ return document.getElementById(id); }
+function el(tag, cls, text){
+  var n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+function lsGet(key, fallback){
+  try {
+    var raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    var v = JSON.parse(raw);
+    return (v == null) ? fallback : v;
+  } catch (e) { return fallback; }
+}
+function lsSet(key, value){
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+}
+function nfmt(n){
+  try { return Number(n).toLocaleString("en-US"); } catch (e) { return String(n); }
+}
+function locked(){ return Date.now() < actionLockUntil; }
+function lock(ms){ actionLockUntil = Date.now() + ms; }
+
+function setStatus(msg, isError){
+  var s = $("status");
+  s.textContent = msg || "";
+  s.className = isError ? "err" : "";
+}
+
+/* =========================================================
+   YouGlish ウィジェット
+   ========================================================= */
+function buildWidget(){
+  var host = $("ygHost");
+  var ph = $("placeholder");
+  if (ph) ph.remove();
+
+  var mount = el("div");
+  mount.id = "yg-widget-0";
+  host.appendChild(mount);
+
+  /* 幅はピクセル指定が必要。CSS側で width:100% を強制し、回転にも追従させる。
+     高さは渡さず、ウィジェット自身のコンテンツ高に任せる（ドキュメント既定）。 */
+  var w = Math.max(220, Math.round(host.clientWidth || 320));
+
+  widget = new YG.Widget("yg-widget-0", {
+    width: w,
+    autoStart: 1,
+    components: COMPONENT_CAPTION,
+    captionSize: 24,
+    backgroundColor: "#ffffff",
+    captionColor: "#111827",
+    markerColor: "#ffe26e",
+    queryColor: "#f97316",
+    textColor: "#374151",
+    linkColor: "#2563eb",
+    panelsBackgroundColor: "#f3f4f6",
+    videoQuality: "medium",
+    restrictionMode: 0,
+    events: {
+      "onFetchDone":         onFetchDone,
+      "onVideoChange":       onVideoChange,
+      "onCaptionChange":     onCaptionChange,
+      "onCaptionConsumed":   onCaptionConsumed,
+      "onPlayerReady":       onPlayerReady,
+      "onPlayerStateChange": onPlayerStateChange,
+      "onSpeedChange":       onSpeedChange,
+      "onError":             onWidgetError
+    }
+  });
+}
+
+/* widget.js はロード完了時にこのグローバル関数を呼ぶ */
+window.onYouglishAPIReady = function(){
+  try {
+    buildWidget();
+    apiReady = true;
+  } catch (e) {
+    setStatus("ウィジェットの初期化に失敗しました。", true);
+    return;
+  }
+  if (pendingQuery) {
+    var q = pendingQuery; pendingQuery = null;
+    doSearch(q, true);
+  }
+};
+
+function loadYouglish(){
+  var t = document.createElement("script");
+  t.src = "https://youglish.com/public/emb/widget.js";
+  t.async = true;
+  t.charset = "utf-8";
+  t.onerror = function(){
+    setStatus("YouGlish を読み込めませんでした。通信状況を確認してください。", true);
+  };
+  document.head.appendChild(t);
+}
+
+/* =========================================================
+   検索
+   ========================================================= */
+function doSearch(query, skipHistory){
+  var q = String(query || "").trim();
+  if (!q) return;
+
+  $("q").value = q;
+
+  if (!apiReady) {
+    pendingQuery = q;
+    setStatus("YouGlish を読み込んでいます…");
+    return;
+  }
+
+  cur = { query:q, total:0, track:0, offset:null, video:"", caption:"" };
+  plays = 0;
+  playerState = -1;
+  hidePlayHint();
+  setStatus("検索中…");
+  renderCounter();
+  renderTransport();
+  renderActions();
+  if (!skipHistory) pushHistory(q);
+
+  try {
+    widget.fetch(q, LANG, settings.accent || undefined);
+  } catch (e) {
+    setStatus("検索に失敗しました。", true);
+    return;
+  }
+  armPlayHint();
+  scheduleSpeed(900);
+}
+
+/* =========================================================
+   ウィジェットのイベント
+   ========================================================= */
+function onFetchDone(e){
+  var total = Number(e && e.totalResult) || 0;
+  cur.total = total;
+  if (total === 0) {
+    var tip = (cur.query.split(/\s+/).length >= 4)
+      ? "「" + cur.query + "」は見つかりませんでした。フレーズを短くすると見つかりやすくなります。"
+      : "「" + cur.query + "」は見つかりませんでした。";
+    setStatus(tip, true);
+    hidePlayHint();
+  } else {
+    setStatus("");
+  }
+  renderCounter();
+  renderTransport();
+  renderActions();
+}
+
+function onVideoChange(e){
+  var t = Number(e && e.trackNumber);
+  if (!isNaN(t)) {
+    /* trackNumber が 0 始まりか 1 始まりかドキュメントが曖昧なため、
+       検索後の最初の値から判定してオフセットを決める。 */
+    if (cur.offset === null) cur.offset = (t === 0) ? 1 : 0;
+    cur.track = t;
+  }
+  cur.video = (e && e.video) || "";
+  cur.caption = "";
+  plays = 0;
+  renderCounter();
+  renderActions();
+  scheduleSpeed(700);
+}
+
+function onCaptionChange(e){
+  cur.caption = (e && e.caption) || "";
+  renderActions();
+}
+
+function onCaptionConsumed(){
+  if (!settings.repeatOn) return;
+  if (locked()) return;
+
+  plays += 1;
+  if (plays < settings.repeatN) {
+    lock(700);
+    safe(function(){ widget.replay(); });
+  } else if (cur.total > 0 && displayIndex() < cur.total) {
+    lock(1000);
+    plays = 0;
+    safe(function(){ widget.next(); });
+  } else {
+    plays = 0;   /* 最後の動画なので停止 */
+  }
+}
+
+function onPlayerReady(){
+  scheduleSpeed(300);
+}
+
+function onPlayerStateChange(e){
+  playerState = Number(e && e.state);
+  if (playerState === ST_PLAYING) hidePlayHint();
+  renderTransport();
+}
+
+function onSpeedChange(e){
+  var s = Number(e && e.speed);
+  if (!isNaN(s) && s > 0) {
+    settings.speed = s;
+    saveSettings();
+    renderSpeeds();
+  }
+}
+
+function onWidgetError(e){
+  var code = Number(e && e.code);
+  var msg = "再生中にエラーが発生しました。";
+  if (window.YG && YG.Error) {
+    if (code === YG.Error.OUTDATED_BROWSER) msg = "お使いのブラウザは対応していません。";
+    else if (code === YG.Error.TIMEOUT)     msg = "通信がタイムアウトしました。もう一度お試しください。";
+    else if (code === YG.Error.PLAYER)      msg = "プレーヤーでエラーが発生しました。次の動画をお試しください。";
+  }
+  setStatus(msg, true);
+}
+
+function safe(fn){ try { fn(); } catch (e) {} }
+
+/* 速度は setSpeed() を呼んでも変わる保証がない仕様のため、
+   動画切替・プレーヤー準備のたびに再適用する。 */
+function scheduleSpeed(delay){
+  if (speedTimer) clearTimeout(speedTimer);
+  speedTimer = setTimeout(function(){
+    speedTimer = null;
+    safe(function(){ widget.setSpeed(settings.speed); });
+  }, delay);
+}
+
+/* iOS などで自動再生が通らない場合の案内 */
+function armPlayHint(){
+  if (hintTimer) clearTimeout(hintTimer);
+  hintTimer = setTimeout(function(){
+    hintTimer = null;
+    if (playerState !== ST_PLAYING && cur.total > 0) $("playHint").classList.add("on");
+  }, 4500);
+}
+function hidePlayHint(){
+  if (hintTimer) { clearTimeout(hintTimer); hintTimer = null; }
+  $("playHint").classList.remove("on");
+}
+
+/* =========================================================
+   表示
+   ========================================================= */
+function displayIndex(){
+  if (!cur.total) return 0;
+  var off = (cur.offset === null) ? 0 : cur.offset;
+  var i = cur.track + off;
+  if (i < 1) i = 1;
+  if (i > cur.total) i = cur.total;
+  return i;
+}
+
+function renderCounter(){
+  var c = $("counter");
+  if (!cur.query || !cur.total) {
+    c.innerHTML = "<em>— / —</em>";
+    return;
+  }
+  c.textContent = nfmt(displayIndex()) + " / " + nfmt(cur.total);
+}
+
+function renderTransport(){
+  var has = cur.total > 0;
+  var i = displayIndex();
+  $("prev").disabled    = !has || i <= 1;
+  $("next").disabled    = !has || i >= cur.total;
+  $("replay").disabled  = !has;
+  $("back2").disabled   = !has;
+  $("fwd2").disabled    = !has;
+  var pp = $("playpause");
+  pp.disabled = !has;
+  pp.textContent = (playerState === ST_PLAYING) ? "⏸ 一時停止" : "▶ 再生";
+}
+
+function renderSpeeds(){
+  var box = $("speeds");
+  box.innerHTML = "";
+  SPEEDS.forEach(function(s){
+    var b = el("button", null, String(s) + "×");
+    b.type = "button";
+    b.setAttribute("aria-pressed", Math.abs(settings.speed - s) < 0.01 ? "true" : "false");
+    b.addEventListener("click", function(){
+      settings.speed = s;
+      saveSettings();
+      renderSpeeds();
+      safe(function(){ widget && widget.setSpeed(s); });
+    });
+    box.appendChild(b);
+  });
+}
+
+function renderRepeats(){
+  var t = $("repToggle");
+  t.setAttribute("aria-pressed", settings.repeatOn ? "true" : "false");
+  t.textContent = settings.repeatOn ? "ON" : "OFF";
+
+  var box = $("reps");
+  box.innerHTML = "";
+  REPEATS.forEach(function(n){
+    var b = el("button", null, n + "回");
+    b.type = "button";
+    b.disabled = !settings.repeatOn;
+    b.setAttribute("aria-pressed", settings.repeatN === n ? "true" : "false");
+    b.addEventListener("click", function(){
+      settings.repeatN = n;
+      plays = 0;
+      saveSettings();
+      renderRepeats();
+    });
+    box.appendChild(b);
+  });
+}
+
+function renderAccents(){
+  var box = $("accents");
+  box.innerHTML = "";
+  ACCENTS.forEach(function(a){
+    var b = el("button", "chip", a.label);
+    b.type = "button";
+    b.setAttribute("aria-pressed", settings.accent === a.key ? "true" : "false");
+    b.addEventListener("click", function(){
+      if (settings.accent === a.key) return;
+      settings.accent = a.key;
+      saveSettings();
+      renderAccents();
+      /* アクセント変更は再検索なので1件目に戻る */
+      if (cur.query) doSearch(cur.query, true);
+    });
+    box.appendChild(b);
+  });
+}
+
+function renderActions(){
+  var has = cur.total > 0;
+  var favs = lsGet(K_FAVS, []);
+  var fav = $("favBtn");
+  fav.disabled = !cur.query;
+  var isFav = !!cur.query && favs.indexOf(cur.query) !== -1;
+  fav.setAttribute("aria-pressed", isFav ? "true" : "false");
+  fav.textContent = isFav ? "★ お気に入り済み" : "☆ お気に入り";
+
+  $("copyBtn").disabled    = !cur.caption;
+  $("restartBtn").disabled = !has;
+
+  var yt = $("ytBtn");
+  if (cur.video) {
+    yt.href = "https://www.youtube.com/watch?v=" + encodeURIComponent(cur.video);
+    yt.setAttribute("aria-disabled", "false");
+  } else {
+    yt.href = "#";
+    yt.setAttribute("aria-disabled", "true");
+  }
+}
+
+/* =========================================================
+   履歴 / お気に入り
+   ========================================================= */
+function pushHistory(q){
+  var h = lsGet(K_HIST, []);
+  h = h.filter(function(x){ return x !== q; });
+  h.unshift(q);
+  if (h.length > HIST_MAX) h = h.slice(0, HIST_MAX);
+  lsSet(K_HIST, h);
+  renderList();
+}
+
+function toggleFav(){
+  if (!cur.query) return;
+  var f = lsGet(K_FAVS, []);
+  var i = f.indexOf(cur.query);
+  if (i === -1) f.unshift(cur.query); else f.splice(i, 1);
+  lsSet(K_FAVS, f);
+  renderActions();
+  renderList();
+}
+
+function renderList(){
+  var isHist = settings.tab === "hist";
+  $("tabHist").setAttribute("aria-selected", isHist ? "true" : "false");
+  $("tabFav").setAttribute("aria-selected", isHist ? "false" : "true");
+
+  var key   = isHist ? K_HIST : K_FAVS;
+  var items = lsGet(key, []);
+  var ul = $("listView");
+  ul.innerHTML = "";
+
+  if (!items.length) {
+    var li = el("li");
+    li.appendChild(el("div", "empty", isHist ? "まだ検索履歴はありません。" : "まだお気に入りはありません。"));
+    ul.appendChild(li);
+    $("clearBtn").hidden = true;
+    return;
+  }
+
+  items.forEach(function(q){
+    var li = el("li");
+    var go = el("button", "go", q);
+    go.type = "button";
+    go.addEventListener("click", function(){ doSearch(q); window.scrollTo({ top:0, behavior:"smooth" }); });
+    var del = el("button", "del", "×");
+    del.type = "button";
+    del.setAttribute("aria-label", q + " を削除");
+    del.addEventListener("click", function(){
+      var list = lsGet(key, []).filter(function(x){ return x !== q; });
+      lsSet(key, list);
+      renderList();
+      renderActions();
+    });
+    li.appendChild(go);
+    li.appendChild(del);
+    ul.appendChild(li);
+  });
+
+  var cb = $("clearBtn");
+  cb.hidden = false;
+  cb.textContent = isHist ? "履歴をすべて削除" : "お気に入りをすべて削除";
+}
+
+function renderExamples(){
+  var box = $("examples");
+  box.innerHTML = "";
+  EXAMPLES.forEach(function(q){
+    var b = el("button", null, q);
+    b.type = "button";
+    b.addEventListener("click", function(){ doSearch(q); });
+    box.appendChild(b);
+  });
+}
+
+function saveSettings(){
+  lsSet(K_SET, {
+    accent: settings.accent,
+    speed: settings.speed,
+    repeatOn: settings.repeatOn,
+    repeatN: settings.repeatN,
+    tab: settings.tab
+  });
+}
+function loadSettings(){
+  var s = lsGet(K_SET, null);
+  if (!s) return;
+  if (ACCENTS.some(function(a){ return a.key === s.accent; })) settings.accent = s.accent;
+  if (SPEEDS.indexOf(Number(s.speed)) !== -1) settings.speed = Number(s.speed);
+  if (REPEATS.indexOf(Number(s.repeatN)) !== -1) settings.repeatN = Number(s.repeatN);
+  settings.repeatOn = !!s.repeatOn;
+  if (s.tab === "hist" || s.tab === "fav") settings.tab = s.tab;
+}
+
+/* =========================================================
+   イベント配線
+   ========================================================= */
+function wire(){
+  $("searchForm").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    var v = $("q").value;
+    if (!v.trim()) return;
+    $("q").blur();
+    doSearch(v);
+  });
+
+  $("prev").addEventListener("click", function(){
+    if (locked()) return; lock(500); plays = 0;
+    safe(function(){ widget.previous(); });
+  });
+  $("next").addEventListener("click", function(){
+    if (locked()) return; lock(500); plays = 0;
+    safe(function(){ widget.next(); });
+  });
+  $("replay").addEventListener("click", function(){
+    if (locked()) return; lock(400); plays = 0;
+    hidePlayHint();
+    safe(function(){ widget.replay(); });
+  });
+  $("back2").addEventListener("click", function(){ safe(function(){ widget.move(-2); }); });
+  $("fwd2").addEventListener("click",  function(){ safe(function(){ widget.move(2); }); });
+
+  $("playpause").addEventListener("click", function(){
+    hidePlayHint();
+    if (playerState === ST_PLAYING) safe(function(){ widget.pause(); });
+    else                            safe(function(){ widget.play(); });
+  });
+
+  $("playHintBtn").addEventListener("click", function(){
+    hidePlayHint();
+    safe(function(){ widget.play(); });
+    scheduleSpeed(600);
+  });
+
+  $("repToggle").addEventListener("click", function(){
+    settings.repeatOn = !settings.repeatOn;
+    plays = 0;
+    saveSettings();
+    renderRepeats();
+  });
+
+  $("favBtn").addEventListener("click", toggleFav);
+
+  $("copyBtn").addEventListener("click", function(){
+    /* 検索語は [[[ ]]] で囲まれて届くので外して渡す */
+    var text = cur.caption.replace(/\[\[\[/g, "").replace(/\]\]\]/g, "");
+    var done = function(){ setStatus("字幕をコピーしました。"); setTimeout(function(){ setStatus(""); }, 1600); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function(){ setStatus("コピーできませんでした。", true); });
+    } else {
+      setStatus("このブラウザではコピーできません。", true);
+    }
+  });
+
+  $("restartBtn").addEventListener("click", function(){
+    if (cur.query) doSearch(cur.query, true);
+  });
+
+  $("tabHist").addEventListener("click", function(){ settings.tab = "hist"; saveSettings(); renderList(); });
+  $("tabFav").addEventListener("click",  function(){ settings.tab = "fav";  saveSettings(); renderList(); });
+
+  $("clearBtn").addEventListener("click", function(){
+    var key = settings.tab === "hist" ? K_HIST : K_FAVS;
+    lsSet(key, []);
+    renderList();
+    renderActions();
+  });
+}
+
+/* =========================================================
+   起動
+   ========================================================= */
+function init(){
+  loadSettings();
+  wire();
+  renderAccents();
+  renderSpeeds();
+  renderRepeats();
+  renderCounter();
+  renderTransport();
+  renderActions();
+  renderList();
+  renderExamples();
+  loadYouglish();
+
+  /* ?q=... のディープリンク */
+  try {
+    var q = new URLSearchParams(location.search).get("q");
+    if (q && q.trim()) doSearch(q);
+  } catch (e) {}
+
+  var hdr = document.querySelector("header");
+  var onScroll = function(){
+    if (window.scrollY > 56) hdr.classList.add("compact");
+    else hdr.classList.remove("compact");
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function(){
+      navigator.serviceWorker.register("./sw.js").catch(function(){});
+    });
+  }
+}
+
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+else init();
+
+})();
+</script>
+</body>
+</html>
