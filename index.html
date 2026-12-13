@@ -301,11 +301,13 @@ var ST_PLAYING = 1, ST_PAUSED = 2, ST_ENDED = 0;
 /* =========================================================
    状態
    ========================================================= */
-var widget = null, apiReady = false, pendingQuery = null;
+var widget = null, apiReady = false, pendingQuery = null, pendingSkipHistory = false;
 var settings = { accent:"", speed:1, repeatOn:false, repeatN:3, tab:"hist" };
 var cur = { query:"", total:0, track:0, offset:null, video:"", caption:"" };
 var plays = 0, actionLockUntil = 0, playerState = -1;
-var speedTimer = null, hintTimer = null;
+var actualSpeed = null;   /* プレーヤーが実際に報告した速度（表示用）。settings.speed はユーザーの希望値 */
+var everPlayed = false;   /* 一度でも再生できたか。自動再生の案内を出すかの判定に使う */
+var speedTimer = null, hintTimer = null, fetchTimer = null;
 
 /* =========================================================
    小物
@@ -393,8 +395,9 @@ window.onYouglishAPIReady = function(){
     return;
   }
   if (pendingQuery) {
-    var q = pendingQuery; pendingQuery = null;
-    doSearch(q, true);
+    var q = pendingQuery, skip = pendingSkipHistory;
+    pendingQuery = null; pendingSkipHistory = false;
+    doSearch(q, skip);
   }
 };
 
@@ -420,6 +423,7 @@ function doSearch(query, skipHistory){
 
   if (!apiReady) {
     pendingQuery = q;
+    pendingSkipHistory = !!skipHistory;
     setStatus("YouGlish を読み込んでいます…");
     return;
   }
@@ -442,12 +446,25 @@ function doSearch(query, skipHistory){
   }
   armPlayHint();
   scheduleSpeed(900);
+  armFetchWatchdog();
+}
+
+/* 応答が返らないまま「検索中…」で固まるのを防ぐ */
+function armFetchWatchdog(){
+  if (fetchTimer) clearTimeout(fetchTimer);
+  fetchTimer = setTimeout(function(){
+    fetchTimer = null;
+    if (cur.total === 0 && $("status").textContent.indexOf("検索中") === 0) {
+      setStatus("応答がありません。通信状況を確認して、もう一度お試しください。", true);
+    }
+  }, 20000);
 }
 
 /* =========================================================
    ウィジェットのイベント
    ========================================================= */
 function onFetchDone(e){
+  if (fetchTimer) { clearTimeout(fetchTimer); fetchTimer = null; }
   var total = Number(e && e.totalResult) || 0;
   cur.total = total;
   if (total === 0) {
@@ -508,17 +525,17 @@ function onPlayerReady(){
 
 function onPlayerStateChange(e){
   playerState = Number(e && e.state);
-  if (playerState === ST_PLAYING) hidePlayHint();
+  if (playerState === ST_PLAYING) { everPlayed = true; hidePlayHint(); }
   renderTransport();
 }
 
 function onSpeedChange(e){
   var s = Number(e && e.speed);
-  if (!isNaN(s) && s > 0) {
-    settings.speed = s;
-    saveSettings();
-    renderSpeeds();
-  }
+  if (isNaN(s) || s <= 0) return;
+  /* ユーザーの希望値(settings.speed)は上書きしない。
+     動画切替時にプレーヤーが 1.0 に戻ることがあり、上書きすると選択が失われるため。 */
+  actualSpeed = s;
+  renderSpeeds();
 }
 
 function onWidgetError(e){
@@ -546,6 +563,7 @@ function scheduleSpeed(delay){
 
 /* iOS などで自動再生が通らない場合の案内 */
 function armPlayHint(){
+  if (everPlayed) return;   /* 一度再生できていれば自動再生は許可済み。案内は不要 */
   if (hintTimer) clearTimeout(hintTimer);
   hintTimer = setTimeout(function(){
     hintTimer = null;
@@ -597,12 +615,17 @@ function renderSpeeds(){
   SPEEDS.forEach(function(s){
     var b = el("button", null, String(s) + "×");
     b.type = "button";
-    b.setAttribute("aria-pressed", Math.abs(settings.speed - s) < 0.01 ? "true" : "false");
+    var chosen = Math.abs(settings.speed - s) < 0.01;
+    b.setAttribute("aria-pressed", chosen ? "true" : "false");
+    /* 希望値と実際の速度がずれている間は、まだ反映されていないことを示す */
+    if (chosen && actualSpeed !== null && Math.abs(actualSpeed - s) >= 0.01) b.style.opacity = "0.55";
+    else b.style.opacity = "";
     b.addEventListener("click", function(){
       settings.speed = s;
       saveSettings();
       renderSpeeds();
       safe(function(){ widget && widget.setSpeed(s); });
+      scheduleSpeed(1200);   /* 1度で効かないことがあるので再試行 */
     });
     box.appendChild(b);
   });
@@ -778,15 +801,17 @@ function wire(){
   });
 
   $("prev").addEventListener("click", function(){
-    if (locked()) return; lock(500); plays = 0;
+    if (locked()) return; lock(250); plays = 0;
+    armPlayHint();
     safe(function(){ widget.previous(); });
   });
   $("next").addEventListener("click", function(){
-    if (locked()) return; lock(500); plays = 0;
+    if (locked()) return; lock(250); plays = 0;
+    armPlayHint();
     safe(function(){ widget.next(); });
   });
   $("replay").addEventListener("click", function(){
-    if (locked()) return; lock(400); plays = 0;
+    if (locked()) return; lock(250); plays = 0;
     hidePlayHint();
     safe(function(){ widget.replay(); });
   });
